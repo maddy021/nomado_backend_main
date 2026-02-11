@@ -58,6 +58,8 @@ export const sendMessage = async (req, res) => {
 
     const contextBlocks = content.filter(c => c.type === "context");
     let placesToVisitResponseData;
+    let placeImage;
+    let hasPlaces
     if (contextBlocks.length > 0) {
       const chat = await Chat.findById(chatId);
 
@@ -72,24 +74,25 @@ export const sendMessage = async (req, res) => {
         };
       });
       const destination=chat?.context?.destination;
-      if(!destination){
-          console.log("no destination found");
+      if(destination){
+          const placesToVisitResponse= await axios.post(
+          "https://places.googleapis.com/v1/places:searchText",
+          {
+            textQuery: `tourist attractions in ${destination}`
+          },
+          {
+            headers: {
+              "Content-Type": "application/json",
+              "X-Goog-Api-Key": process.env.GOOGLE_MAPS_API_KEY,
+              "X-Goog-FieldMask":
+                "places.displayName"
+            }
+          }
+        );
+         placesToVisitResponseData=placesToVisitResponse?.data?.places?.map((item)=>item.text);
+          hasPlaces =Array.isArray(placesToVisitResponseData) && placesToVisitResponseData.length > 0;
+          placeImage=getPlaceImage(destination);
       }
-      const placesToVisitResponse= await axios.post(
-      "https://places.googleapis.com/v1/places:searchText",
-      {
-        textQuery: `tourist attractions in ${destination}`
-      },
-      {
-        headers: {
-          "Content-Type": "application/json",
-          "X-Goog-Api-Key": process.env.GOOGLE_MAPS_API_KEY,
-          "X-Goog-FieldMask":
-            "places.displayName"
-        }
-      }
-    );
-     placesToVisitResponseData=placesToVisitResponse?.data?.places?.map((item)=>item.text);
       await chat.save();
       console.log("saved to chat");
     }
@@ -98,13 +101,11 @@ export const sendMessage = async (req, res) => {
       updatedAt: new Date(),
     });
 
-    const hasPlaces =Array.isArray(placesToVisitResponseData) && placesToVisitResponseData.length > 0;
-    const placeImage=getPlaceImage(destination);
     res.status(200).json({
       success: true,
       message,
-      places:hasPlaces?placesToVisitResponseData:[],
-      placeImage
+      places:(destination && hasPlaces)?placesToVisitResponseData:[],
+      placeImage:(destination?placeImage:null)
     });
   } catch (error) {
     res.status(500).json({
